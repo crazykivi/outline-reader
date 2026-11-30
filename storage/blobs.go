@@ -34,12 +34,16 @@ func (d *DB) BlobIDs() ([]string, error) {
 }
 
 func (d *DB) DeleteBlobsNotIn(ids []string) error {
-	if len(ids) == 0 {
-		return d.db.Where("1 = 1").Delete(&Blob{}).Error
-	}
 	return d.db.Transaction(func(tx *gorm.DB) error {
-		return withTempIDs(tx, "keep_blobs", ids, func(tbl string) error {
-			return tx.Exec("DELETE FROM blobs WHERE id NOT IN (SELECT id FROM " + tbl + ")").Error
-		})
+		return deleteBlobsNotIn(tx, ids)
+	})
+}
+
+func deleteBlobsNotIn(tx *gorm.DB, ids []string) error {
+	if len(ids) == 0 {
+		return tx.Where("1 = 1").Delete(&Blob{}).Error
+	}
+	return withTempIDs(tx, "keep_blobs", ids, func(tbl string) error {
+		return tx.Exec("DELETE FROM blobs WHERE id NOT IN (SELECT id FROM " + tbl + ")").Error
 	})
 }
