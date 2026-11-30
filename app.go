@@ -1001,7 +1001,49 @@ func (a *App) syncCore(ctx context.Context, sess *session, client *outline.Clien
 	for i, c := range cols {
 		scols = append(scols, storage.Collection{OutlineID: c.ID, Name: c.Name, Position: i})
 	}
-	if err := db.ApplySync(scols, upserts, metaUpdates, deleteIDs, snapshotComplete && len(failedCols) == 0 && len(cols) > 0); err != nil {
+	var keepBlobIDs []string
+	if len(deleteIDs) > 0 {
+		docs, err := db.GetDocumentTexts()
+		if err != nil {
+			return SyncResult{}, nil, err
+		}
+		deleted := make(map[string]bool, len(deleteIDs))
+		for _, id := range deleteIDs {
+			deleted[id] = true
+		}
+		upserted := make(map[string]string, len(upserts))
+		for _, doc := range upserts {
+			upserted[doc.OutlineID] = doc.Text
+		}
+		included := make(map[string]bool, len(upserts))
+		keep := make(map[string]bool)
+		addAttachments := func(text string) {
+			for _, m := range attachmentRe.FindAllStringSubmatch(text, -1) {
+				keep[m[1]] = true
+			}
+		}
+		for _, doc := range docs {
+			if deleted[doc.OutlineID] {
+				continue
+			}
+			if text, ok := upserted[doc.OutlineID]; ok {
+				addAttachments(text)
+				included[doc.OutlineID] = true
+				continue
+			}
+			addAttachments(doc.Text)
+		}
+		for _, doc := range upserts {
+			if !included[doc.OutlineID] {
+				addAttachments(doc.Text)
+			}
+		}
+		keepBlobIDs = make([]string, 0, len(keep))
+		for id := range keep {
+			keepBlobIDs = append(keepBlobIDs, id)
+		}
+	}
+	if err := db.ApplySync(scols, upserts, metaUpdates, deleteIDs, snapshotComplete && len(failedCols) == 0 && len(cols) > 0, keepBlobIDs); err != nil {
 		return SyncResult{}, nil, err
 	}
 	res.Total = int(db.CountDocuments())

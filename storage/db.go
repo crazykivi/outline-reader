@@ -446,6 +446,12 @@ func (d *DB) GetDocumentsMeta() ([]Document, error) {
 	return out, err
 }
 
+func (d *DB) GetDocumentTexts() ([]Document, error) {
+	var out []Document
+	err := d.db.Select("outline_id, text").Find(&out).Error
+	return out, err
+}
+
 func (d *DB) CountDocuments() int64 {
 	var n int64
 	d.db.Model(&Document{}).Count(&n)
