@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func (d *DB) ApplySync(cols []Collection, docs, meta []Document, deleteIDs []string, pruneCollections bool) error {
+func (d *DB) ApplySync(cols []Collection, docs, meta []Document, deleteIDs []string, pruneCollections bool, keepBlobIDs ...[]string) error {
 	return d.db.Transaction(func(tx *gorm.DB) error {
 		if len(cols) > 0 {
 			if err := tx.Clauses(clause.OnConflict{
@@ -51,6 +51,11 @@ func (d *DB) ApplySync(cols []Collection, docs, meta []Document, deleteIDs []str
 		}
 		for batch := range slices.Chunk(deleteIDs, sqlInChunk) {
 			if err := tx.Where("outline_id IN ?", batch).Delete(&Document{}).Error; err != nil {
+				return err
+			}
+		}
+		if len(deleteIDs) > 0 && len(keepBlobIDs) > 0 {
+			if err := deleteBlobsNotIn(tx, keepBlobIDs[0]); err != nil {
 				return err
 			}
 		}
