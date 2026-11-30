@@ -1004,6 +1004,26 @@ func (a *App) syncCore(ctx context.Context, sess *session, client *outline.Clien
 	if err := db.ApplySync(scols, upserts, metaUpdates, deleteIDs, snapshotComplete && len(failedCols) == 0 && len(cols) > 0); err != nil {
 		return SyncResult{}, nil, err
 	}
+	if len(deleteIDs) > 0 {
+		docs, err := db.GetDocumentTexts()
+		if err != nil {
+			log.Printf("[SYNC] blob cleanup: read documents: %v", err)
+		} else {
+			keep := make(map[string]bool)
+			for _, doc := range docs {
+				for _, m := range attachmentRe.FindAllStringSubmatch(doc.Text, -1) {
+					keep[m[1]] = true
+				}
+			}
+			ids := make([]string, 0, len(keep))
+			for id := range keep {
+				ids = append(ids, id)
+			}
+			if err := db.DeleteBlobsNotIn(ids); err != nil {
+				log.Printf("[SYNC] blob cleanup: %v", err)
+			}
+		}
+	}
 	res.Total = int(db.CountDocuments())
 	watermark := maxUpdated
 	if watermark.Before(last) {
