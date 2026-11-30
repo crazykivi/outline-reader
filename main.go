@@ -31,6 +31,10 @@ var webviewJunk = []string{
 
 func wipeWebviewProfile(root string) {
 	base := filepath.Join(root, "EBWebView", "Default")
+	if err := validateNoReparsePoints(base); err != nil {
+		log.Printf("[WEBVIEW] skip cleanup of unsafe profile path: %v", err)
+		return
+	}
 	for _, name := range webviewJunk {
 		if err := os.RemoveAll(filepath.Join(base, name)); err != nil && !os.IsNotExist(err) {
 			log.Printf("[WEBVIEW] cleanup %s: %v", name, err)

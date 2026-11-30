@@ -80,8 +80,12 @@ func (a *App) AppVersion() string {
 
 func (a *App) init() error {
 	if a.dbPath == "" {
-		if dir := portableDataDir(exeDir()); dir != "" {
-			a.dataDir = dir
+		portableDir, err := portableDataDir(exeDir())
+		if err != nil {
+			return fmt.Errorf("проверка portable-каталога: %w", err)
+		}
+		if portableDir != "" {
+			a.dataDir = portableDir
 			a.portable = true
 		} else {
 			base, err := os.UserConfigDir()
@@ -252,28 +256,40 @@ func exeDir() string {
 	return filepath.Dir(exe)
 }
 
-func portableDataDir(base string) string {
+func portableDataDir(base string) (string, error) {
 	if base == "" {
-		return ""
+		return "", nil
 	}
 	dir := filepath.Join(base, "data")
-	st, err := os.Stat(dir)
-	if err != nil || !st.IsDir() {
-		return ""
+	st, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("проверка каталога %s: %w", dir, err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("portable-каталог не должен быть символической ссылкой: %s", dir)
+	}
+	if !st.IsDir() {
+		return "", nil
 	}
 	if err := validateDataDirACL(dir); err != nil {
-		log.Printf("[APP] portable dir has unsafe permissions, using user config: %v", err)
-		return ""
+		return "", fmt.Errorf("небезопасный portable-каталог %s: %w", dir, err)
 	}
 	f, err := os.CreateTemp(dir, ".probe-*")
 	if err != nil {
-		log.Printf("[APP] portable dir is not writable, using user config: %v", err)
-		return ""
+		return "", fmt.Errorf("portable-каталог недоступен для записи %s: %w", dir, err)
 	}
 	name := f.Name()
-	_ = f.Close()
-	_ = os.Remove(name)
-	return dir
+	if err := f.Close(); err != nil {
+		_ = os.Remove(name)
+		return "", fmt.Errorf("закрытие тестового файла portable-каталога: %w", err)
+	}
+	if err := os.Remove(name); err != nil {
+		return "", fmt.Errorf("удаление тестового файла portable-каталога: %w", err)
+	}
+	return dir, nil
 }
 
 func instanceID(dataDir string) string {

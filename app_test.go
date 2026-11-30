@@ -401,11 +401,15 @@ func TestSyncRemovesDeletedDocuments(t *testing.T) {
 
 func TestPortableDataDirDetection(t *testing.T) {
 	base := t.TempDir()
-	assert.Empty(t, portableDataDir(base))
+	dir, err := portableDataDir(base)
+	require.NoError(t, err)
+	assert.Empty(t, dir)
 
 	data := filepath.Join(base, "data")
 	require.NoError(t, os.Mkdir(data, 0o755))
-	assert.Equal(t, data, portableDataDir(base))
+	dir, err = portableDataDir(base)
+	require.NoError(t, err)
+	assert.Equal(t, data, dir)
 
 	entries, err := os.ReadDir(data)
 	require.NoError(t, err)
@@ -413,7 +417,9 @@ func TestPortableDataDirDetection(t *testing.T) {
 
 	other := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(other, "data"), []byte("x"), 0o600))
-	assert.Empty(t, portableDataDir(other))
+	dir, err = portableDataDir(other)
+	require.NoError(t, err)
+	assert.Empty(t, dir)
 }
 
 func TestStorageInfoReportsPaths(t *testing.T) {
